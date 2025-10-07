@@ -17,6 +17,7 @@ export default function DevicesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [selectedPlugin, setSelectedPlugin] = useState<string>('');
   const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
   const [actionsModalVisible, setActionsModalVisible] = useState(false);
   const [renameModalVisible, setRenameModalVisible] = useState(false);
@@ -142,7 +143,21 @@ export default function DevicesScreen() {
     return statuses.sort();
   }, [devices]);
 
+  const uniquePlugins = useMemo(() => {
+    const plugins = [...new Set(devices.map(device => device.plugin_id))].filter(Boolean);
+    return plugins.sort();
+  }, [devices]);
+
+  // Auto-select first plugin if none selected
+  useEffect(() => {
+    if (!selectedPlugin && uniquePlugins.length > 0) {
+      setSelectedPlugin(uniquePlugins[0]);
+    }
+  }, [uniquePlugins, selectedPlugin]);
+
   const filteredDevices = useMemo(() => {
+    if (!selectedPlugin) return [];
+    
     return devices.filter(device => {
       const matchesSearch = searchTerm === '' || 
         device.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -152,10 +167,11 @@ export default function DevicesScreen() {
         device.location?.toLowerCase().includes(searchTerm.toLowerCase());
       
       const matchesStatus = statusFilter === 'all' || device.status === statusFilter;
+      const matchesPlugin = device.plugin_id === selectedPlugin;
       
-      return matchesSearch && matchesStatus;
+      return matchesSearch && matchesStatus && matchesPlugin;
     });
-  }, [devices, searchTerm, statusFilter]);
+  }, [devices, searchTerm, statusFilter, selectedPlugin]);
 
   const onlineDevices = devices.filter(d => d.status.toLowerCase() === 'online');
   const offlineDevices = devices.filter(d => d.status.toLowerCase() === 'offline');
@@ -171,57 +187,101 @@ export default function DevicesScreen() {
   }
 
   return (
-    <ScrollView
-      style={styles.container}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-      }
-    >
-      <ThemedView style={styles.content}>
-        {/* Header */}
+    <ThemedView style={styles.container}>
+      {/* Header - Fixed */}
+      <View style={styles.fixedHeader}>
         <View style={styles.pageHeader}>
           <ThemedText type="title" style={styles.pageTitle}>Devices</ThemedText>
-          <ThemedText style={styles.pageSubtitle}>Manage and monitor your connected devices</ThemedText>
+          <ThemedText style={styles.pageSubtitle}>
+            {devices.length} devices across {uniquePlugins.length} addons
+          </ThemedText>
         </View>
 
-        {/* Statistics */}
-        <View style={styles.statsContainer}>
-          <View style={[styles.statCard, { backgroundColor: colorScheme === 'dark' ? '#1c1c1e' : '#f5f5f5' }]}>
-            <View style={[styles.statDot, { backgroundColor: '#007AFF' }]} />
-            <View>
-              <ThemedText style={styles.statLabel}>Total</ThemedText>
-              <ThemedText type="defaultSemiBold" style={styles.statValue}>{devices.length}</ThemedText>
-            </View>
+        {/* Addon Tabs - Fixed */}
+        {uniquePlugins.length > 0 && (
+          <View style={[styles.tabsContainer, { backgroundColor: colorScheme === 'dark' ? '#1c1c1e' : '#f5f5f5' }]}>
+            <ScrollView 
+              horizontal 
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.tabsScrollContent}
+            >
+              {uniquePlugins.map((plugin) => {
+                const pluginDevices = devices.filter(d => d.plugin_id === plugin);
+                const onlineCount = pluginDevices.filter(d => d.status.toLowerCase() === 'online').length;
+                
+                return (
+                  <TouchableOpacity
+                    key={plugin}
+                    style={[
+                      styles.tab,
+                      selectedPlugin === plugin && styles.tabActive,
+                      {
+                        backgroundColor: selectedPlugin === plugin 
+                          ? '#007AFF' 
+                          : (colorScheme === 'dark' ? '#2c2c2e' : '#fff'),
+                        borderColor: selectedPlugin === plugin 
+                          ? '#007AFF' 
+                          : (colorScheme === 'dark' ? '#3a3a3c' : '#e5e5e5'),
+                      }
+                    ]}
+                    onPress={() => {
+                      setSelectedPlugin(plugin);
+                      setSearchTerm('');
+                      setStatusFilter('all');
+                    }}
+                  >
+                    <View style={styles.tabContent}>
+                      <ThemedText 
+                        style={[
+                          styles.tabTitle,
+                          { color: selectedPlugin === plugin ? '#fff' : undefined }
+                        ]}
+                      >
+                        {plugin}
+                      </ThemedText>
+                      <View style={styles.tabStats}>
+                        <ThemedText 
+                          style={[
+                            styles.tabCount,
+                            { color: selectedPlugin === plugin ? '#fff' : undefined }
+                          ]}
+                        >
+                          {pluginDevices.length} devices
+                        </ThemedText>
+                        <View style={styles.tabDivider} />
+                        <ThemedText 
+                          style={[
+                            styles.tabOnline,
+                            { color: selectedPlugin === plugin ? '#34C759' : '#34C759' }
+                          ]}
+                        >
+                          {onlineCount} online
+                        </ThemedText>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
           </View>
+        )}
+      </View>
 
-          <View style={[styles.statCard, { backgroundColor: colorScheme === 'dark' ? '#1c1c1e' : '#f5f5f5' }]}>
-            <View style={[styles.statDot, { backgroundColor: '#34C759' }]} />
-            <View>
-              <ThemedText style={styles.statLabel}>Online</ThemedText>
-              <ThemedText type="defaultSemiBold" style={[styles.statValue, { color: '#34C759' }]}>{onlineDevices.length}</ThemedText>
-            </View>
-          </View>
-
-          <View style={[styles.statCard, { backgroundColor: colorScheme === 'dark' ? '#1c1c1e' : '#f5f5f5' }]}>
-            <View style={[styles.statDot, { backgroundColor: '#FF453A' }]} />
-            <View>
-              <ThemedText style={styles.statLabel}>Offline</ThemedText>
-              <ThemedText type="defaultSemiBold" style={[styles.statValue, { color: '#FF453A' }]}>{offlineDevices.length}</ThemedText>
-            </View>
-          </View>
-
-          <View style={[styles.statCard, { backgroundColor: colorScheme === 'dark' ? '#1c1c1e' : '#f5f5f5' }]}>
-            <View style={[styles.statDot, { backgroundColor: '#007AFF' }]} />
-            <View>
-              <ThemedText style={styles.statLabel}>Enabled</ThemedText>
-              <ThemedText type="defaultSemiBold" style={[styles.statValue, { color: '#007AFF' }]}>{enabledDevices.length}</ThemedText>
-            </View>
-          </View>
-        </View>
+      {/* Scrollable Content */}
+      <ScrollView
+        style={styles.scrollContent}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
+      >
+        <View style={styles.content}>
 
         {/* Filters */}
-        <View style={[styles.filtersCard, { backgroundColor: colorScheme === 'dark' ? '#1c1c1e' : '#f5f5f5' }]}>
-          <ThemedText type="subtitle" style={styles.filtersTitle}>Filters</ThemedText>
+        {selectedPlugin && (
+          <View style={[styles.filtersCard, { backgroundColor: colorScheme === 'dark' ? '#1c1c1e' : '#f5f5f5' }]}>
+            <ThemedText type="subtitle" style={styles.filtersTitle}>
+              Filters for {selectedPlugin}
+            </ThemedText>
           
           {/* Search */}
           <View style={styles.searchContainer}>
@@ -242,38 +302,41 @@ export default function DevicesScreen() {
           </View>
 
           {/* Status Filter */}
-          <View style={styles.statusFilters}>
-            <TouchableOpacity
-              style={[
-                styles.statusFilterButton,
-                {
-                  backgroundColor: statusFilter === 'all' ? '#007AFF' : (colorScheme === 'dark' ? '#2c2c2e' : '#fff')
-                }
-              ]}
-              onPress={() => setStatusFilter('all')}
-            >
-              <ThemedText style={[styles.statusFilterText, { color: statusFilter === 'all' ? '#fff' : undefined }]}>
-                All
-              </ThemedText>
-            </TouchableOpacity>
-            {uniqueStatuses.map(status => (
+          <View style={styles.filterSection}>
+            <View style={styles.statusFilters}>
               <TouchableOpacity
-                key={status}
                 style={[
                   styles.statusFilterButton,
                   {
-                    backgroundColor: statusFilter === status ? '#007AFF' : (colorScheme === 'dark' ? '#2c2c2e' : '#fff')
+                    backgroundColor: statusFilter === 'all' ? '#007AFF' : (colorScheme === 'dark' ? '#2c2c2e' : '#fff')
                   }
                 ]}
-                onPress={() => setStatusFilter(status)}
+                onPress={() => setStatusFilter('all')}
               >
-                <ThemedText style={[styles.statusFilterText, { color: statusFilter === status ? '#fff' : undefined }]}>
-                  {status}
+                <ThemedText style={[styles.statusFilterText, { color: statusFilter === 'all' ? '#fff' : undefined }]}>
+                  All
                 </ThemedText>
               </TouchableOpacity>
-            ))}
+              {uniqueStatuses.map(status => (
+                <TouchableOpacity
+                  key={status}
+                  style={[
+                    styles.statusFilterButton,
+                    {
+                      backgroundColor: statusFilter === status ? '#007AFF' : (colorScheme === 'dark' ? '#2c2c2e' : '#fff')
+                    }
+                  ]}
+                  onPress={() => setStatusFilter(status)}
+                >
+                  <ThemedText style={[styles.statusFilterText, { color: statusFilter === status ? '#fff' : undefined }]}>
+                    {status}
+                  </ThemedText>
+                </TouchableOpacity>
+              ))}
+            </View>
           </View>
-        </View>
+          </View>
+        )}
 
         {/* Devices List */}
         <View style={styles.section}>
@@ -369,12 +432,13 @@ export default function DevicesScreen() {
               <ThemedText style={styles.emptySubtext}>
                 {searchTerm || statusFilter !== 'all'
                   ? 'Try adjusting your filters or search terms'
-                  : 'No devices have been registered yet'}
+                  : `No devices found for ${selectedPlugin}`}
               </ThemedText>
             </View>
           )}
         </View>
-      </ThemedView>
+        </View>
+      </ScrollView>
 
       {/* Device Actions Modal */}
       <DeviceActionsModal
@@ -396,7 +460,7 @@ export default function DevicesScreen() {
         }}
         onSuccess={handleRenameSuccess}
       />
-    </ScrollView>
+    </ThemedView>
   );
 }
 
@@ -404,8 +468,17 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  fixedHeader: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 8,
+  },
+  scrollContent: {
+    flex: 1,
+  },
   content: {
     padding: 16,
+    paddingTop: 0,
   },
   centerContainer: {
     flex: 1,
@@ -427,6 +500,56 @@ const styles = StyleSheet.create({
     fontSize: 14,
     opacity: 0.7,
     marginTop: 4,
+  },
+  tabsContainer: {
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 12,
+  },
+  tabsScrollContent: {
+    gap: 12,
+    paddingRight: 12,
+  },
+  tab: {
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderRadius: 12,
+    borderWidth: 2,
+    minWidth: 180,
+  },
+  tabActive: {
+    shadowColor: '#007AFF',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  tabContent: {
+    gap: 8,
+  },
+  tabTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  tabStats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  tabCount: {
+    fontSize: 12,
+    fontWeight: '600',
+    opacity: 0.8,
+  },
+  tabDivider: {
+    width: 1,
+    height: 12,
+    backgroundColor: '#999',
+    opacity: 0.3,
+  },
+  tabOnline: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   statsContainer: {
     flexDirection: 'row',
@@ -493,6 +616,28 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   statusFilterText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  filterSection: {
+    marginBottom: 16,
+  },
+  filterLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 8,
+    opacity: 0.8,
+  },
+  filterScroll: {
+    flexGrow: 0,
+  },
+  filterChip: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    marginRight: 8,
+  },
+  filterChipText: {
     fontSize: 14,
     fontWeight: '600',
   },
