@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//f/Dev/octohome/octohome-airpanel/**)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
